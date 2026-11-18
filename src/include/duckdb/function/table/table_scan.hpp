@@ -17,6 +17,7 @@
 
 namespace duckdb {
 class DuckTableEntry;
+class StorageLockKey;
 class TableCatalogEntry;
 
 struct TableScanBindData : public TableFunctionData {
@@ -57,6 +58,10 @@ public:
 struct TableScanFunction {
 	static void RegisterFunction(BuiltinFunctions &set);
 	static TableFunction GetFunction();
+	//! Initialize native Fetch and transaction-local scanning from sorted, distinct row IDs.
+	static unique_ptr<GlobalTableFunctionState> InitIndexScan(ClientContext &context, TableFunctionInitInput &input,
+	                                                          const vector<row_t> &row_ids,
+	                                                          unique_ptr<StorageLockKey> vacuum_lock);
 };
 
 } // namespace duckdb

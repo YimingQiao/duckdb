@@ -201,7 +201,7 @@ public:
 	unique_ptr<LocalTableFunctionState> InitLocalState(ExecutionContext &context,
 	                                                   TableFunctionInitInput &input) override {
 		auto l_state = make_uniq<IndexScanLocalState>();
-		if (input.CanRemoveFilterColumns()) {
+		if (CanRemoveFilterColumns()) {
 			l_state->all_columns.Initialize(context.client, scanned_types);
 		}
 		l_state->scan_state.options.force_fetch_row = Settings::Get<DebugForceFetchRowSetting>(context.client);
@@ -704,9 +704,10 @@ unique_ptr<GlobalTableFunctionState> DuckTableScanInitGlobal(ClientContext &cont
 	return std::move(g_state);
 }
 
-unique_ptr<GlobalTableFunctionState> DuckIndexScanInitGlobal(ClientContext &context, TableFunctionInitInput &input,
-                                                             const TableScanBindData &bind_data, set<row_t> &row_ids,
-                                                             unique_ptr<StorageLockKey> vacuum_lock) {
+template <class ROW_IDS>
+static unique_ptr<GlobalTableFunctionState>
+DuckIndexScanInitGlobal(ClientContext &context, TableFunctionInitInput &input, const TableScanBindData &bind_data,
+                        const ROW_IDS &row_ids, unique_ptr<StorageLockKey> vacuum_lock) {
 	auto g_state = make_uniq<DuckIndexScanState>(context, input.bind_data.get());
 	g_state->vacuum_lock = std::move(vacuum_lock);
 	g_state->finished_first_phase = row_ids.empty() ? true : false;
@@ -724,9 +725,10 @@ unique_ptr<GlobalTableFunctionState> DuckIndexScanInitGlobal(ClientContext &cont
 	}
 
 	auto &duck_table = bind_data.table.Cast<DuckTableEntry>();
-	if (input.CanRemoveFilterColumns()) {
-		g_state->projection_ids = input.projection_ids;
-	}
+	// An index scan can also reorder all columns without pruning any.
+	// Fetch writes in storage-request order; apply the requested projection even
+	// when its width equals the input width.
+	g_state->projection_ids = input.projection_ids;
 
 	const auto &columns = duck_table.GetColumns();
 	for (const auto &col_idx : input.column_indexes) {
@@ -746,6 +748,14 @@ unique_ptr<GlobalTableFunctionState> DuckIndexScanInitGlobal(ClientContext &cont
 	no_const_bind_data.is_index_scan = true;
 
 	return std::move(g_state);
+}
+
+unique_ptr<GlobalTableFunctionState> TableScanFunction::InitIndexScan(ClientContext &context,
+                                                                      TableFunctionInitInput &input,
+                                                                      const vector<row_t> &row_ids,
+                                                                      unique_ptr<StorageLockKey> vacuum_lock) {
+	return DuckIndexScanInitGlobal(context, input, input.bind_data->Cast<TableScanBindData>(), row_ids,
+	                               std::move(vacuum_lock));
 }
 
 struct ComparisonCondition {

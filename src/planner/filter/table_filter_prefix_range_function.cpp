@@ -263,6 +263,24 @@ public:
 		return span;
 	}
 
+	bool TryGetExactOffsets(vector<idx_t> &offsets, idx_t limit) const {
+		if (!initialized || shift != 0) {
+			return false;
+		}
+		for (idx_t w = 0; w < word_count; w++) {
+			auto word = bitmap[w];
+			while (word) {
+				if (offsets.size() == limit) {
+					offsets.clear();
+					return false;
+				}
+				offsets.push_back(w * 64 + CountZeros<uint64_t>::Trailing(word));
+				word &= word - 1;
+			}
+		}
+		return true;
+	}
+
 private:
 	static constexpr idx_t WORD_SHIFT = 6;
 	static constexpr idx_t WORD_MASK = 63;
@@ -382,6 +400,18 @@ public:
 
 	bool IsInitialized() const override {
 		return bitmap.IsInitialized();
+	}
+
+	bool TryGetExactValues(vector<Value> &values, idx_t limit) const override {
+		vector<idx_t> offsets;
+		if (!bitmap.TryGetExactOffsets(offsets, limit)) {
+			return false;
+		}
+		values.clear();
+		for (auto offset : offsets) {
+			values.push_back(Value::CreateValue<T>(static_cast<T>(bitmap.Min() + offset)));
+		}
+		return true;
 	}
 
 private:

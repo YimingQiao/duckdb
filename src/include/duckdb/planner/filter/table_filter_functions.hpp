@@ -193,6 +193,10 @@ public:
 	                         idx_t count) const = 0;
 	virtual FilterPropagateResult LookupRange(const Value &lower_bound, const Value &upper_bound) const = 0;
 	virtual bool IsInitialized() const = 0;
+	//! Export exact numeric keys; coarsened or string-prefix filters cannot enumerate values.
+	virtual bool TryGetExactValues(vector<Value> &values, idx_t limit) const {
+		return false;
+	}
 	static bool SupportedType(const LogicalType &type);
 	static unique_ptr<PrefixRangeFilter> CreatePrefixRangeFilter(const LogicalType &key_type);
 	static bool TryComputeSpan(const Value &lower_bound, const Value &upper_bound, uhugeint_t &result);
