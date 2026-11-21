@@ -582,6 +582,17 @@ OperatorResultType CachingPhysicalOperator::Execute(ExecutionContext &context, D
 
 	// Execute child operator
 	auto child_result = ExecuteInternal(context, input, chunk, gstate, state);
+	if (type == PhysicalOperatorType::BLOCKWISE_NL_JOIN || type == PhysicalOperatorType::CROSS_PRODUCT) {
+		// A cross product can repeat a column as a constant in one chunk and
+		// pass its input dictionary through in another. Keep the encoded
+		// values, but do not publish a producer-wide dictionary identity.
+		for (auto &column : chunk.data) {
+			if (DictionaryVector::IsGlobalDictionary(column)) {
+				auto entry = make_buffer<DictionaryEntry>(Vector::Ref(DictionaryVector::Child(column)));
+				column.Dictionary(std::move(entry), DictionaryVector::SelVector(column), column.size());
+			}
+		}
+	}
 
 	if (!state.initialized) {
 		state.initialized = true;
