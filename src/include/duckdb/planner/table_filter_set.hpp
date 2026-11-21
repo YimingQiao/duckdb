@@ -18,6 +18,10 @@ namespace duckdb {
 
 class TableFilterSet {
 public:
+	//! Optional scan-column order for adaptive-filter initialization; not serialized.
+	//! A stale/incomplete hint is ignored. Runtime adaptation remains enabled.
+	vector<ProjectionIndex> initial_order;
+
 	void PushFilter(ProjectionIndex col_idx, unique_ptr<TableFilter> filter);
 	void PushMultiColumnFilter(unique_ptr<TableFilter> filter);
 	bool HasFilters() const;

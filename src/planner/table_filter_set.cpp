@@ -352,6 +352,7 @@ void TableFilterSet::SetFilterByColumnIndex(ProjectionIndex col_idx, unique_ptr<
 }
 
 void TableFilterSet::ClearFilters() {
+	initial_order.clear();
 	filters.clear();
 	multi_column_filters.clear();
 }
@@ -393,6 +394,7 @@ bool TableFilterSet::Equals(TableFilterSet *left, TableFilterSet *right) {
 
 unique_ptr<TableFilterSet> TableFilterSet::Copy() const {
 	auto copy = make_uniq<TableFilterSet>();
+	copy->initial_order = initial_order;
 	for (auto &it : filters) {
 		copy->filters.emplace(it.first, it.second->Cast<ExpressionFilter>().Copy());
 	}

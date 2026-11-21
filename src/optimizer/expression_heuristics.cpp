@@ -1,4 +1,5 @@
 #include "duckdb/optimizer/expression_heuristics.hpp"
+#include "duckdb/common/unordered_set.hpp"
 #include "duckdb/planner/table_filter_set.hpp"
 #include "duckdb/planner/expression/bound_between_expression.hpp"
 #include "duckdb/planner/expression/bound_comparison_expression.hpp"
@@ -254,6 +255,27 @@ idx_t ExpressionHeuristics::Cost(const TableFilter &filter) {
 }
 
 vector<idx_t> ExpressionHeuristics::GetInitialOrder(const TableFilterSet &table_filters) {
+	if (!table_filters.initial_order.empty() && table_filters.initial_order.size() == table_filters.FilterCount()) {
+		vector<idx_t> order;
+		unordered_set<idx_t> seen;
+		for (auto column : table_filters.initial_order) {
+			idx_t position = 0;
+			for (auto &entry : table_filters) {
+				if (entry.GetIndex() == column) {
+					auto &expr = *ExpressionFilter::GetExpressionFilter(entry.Filter(), "GetInitialOrder").expr;
+					if (!expr.CanThrow() && !ExpressionBarrier::Contains(expr) && seen.insert(position).second) {
+						order.push_back(position);
+					}
+					break;
+				}
+				position++;
+			}
+		}
+		if (order.size() == table_filters.FilterCount()) {
+			return order;
+		}
+	}
+
 	struct FilterCost {
 		idx_t index;
 		idx_t cost;
