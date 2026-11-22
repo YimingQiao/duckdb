@@ -94,6 +94,8 @@ class BloomFilter {
 public:
 	BloomFilter() = default;
 	void Initialize(ClientContext &context_p, idx_t number_of_rows);
+	//! Both input builds must have finished. Preserve their exact conjunction, including false positives.
+	void InitializeIntersection(ClientContext &context, const BloomFilter &left, const BloomFilter &right);
 
 	//! VectorOperations::Hash writes at the source row positions, so the hashes to insert are the ones sel
 	//! points at rather than the first count entries
@@ -130,6 +132,7 @@ private:
 	//! the smaller size from the start, because the sector index is the low bits of the hash and the bits set
 	//! within a sector are taken from the high bits.
 	void Fold(idx_t new_num_sectors);
+	void AllocateSectors(ClientContext &context, idx_t sectors);
 	//! Fraction of bits that are set, over the sectors currently in use
 	double Density() const;
 

@@ -46,13 +46,18 @@ void BloomFilter::Initialize(ClientContext &context_p, idx_t number_of_rows) {
 	const idx_t min_sectors = MIN_NUM_BITS >> LOG_SECTOR_SIZE;
 	const idx_t budget_bytes = buffer_manager.GetMaxMemory() / MAX_MEMORY_FRACTION;
 	const idx_t budget_sectors = MaxValue(PreviousPowerOfTwo(budget_bytes / sizeof(uint64_t)), min_sectors);
-	num_sectors = MinValue(GetNumberOfSectors(number_of_rows), budget_sectors);
+	AllocateSectors(context_p, MinValue(GetNumberOfSectors(number_of_rows), budget_sectors));
+	std::fill_n(bf, num_sectors, 0);
+}
+
+void BloomFilter::AllocateSectors(ClientContext &context, idx_t sectors) {
+	auto &buffer_manager = BufferManager::GetBufferManager(context);
+	num_sectors = sectors;
 	bitmask = num_sectors - 1;
 
 	buf_ = buffer_manager.GetBufferAllocator().Allocate(64 + num_sectors * sizeof(uint64_t));
 	// make sure blocks is a 64-byte aligned pointer, i.e., cache-line aligned
 	bf = reinterpret_cast<uint64_t *>((64ULL + reinterpret_cast<uint64_t>(buf_.get())) & ~63ULL);
-	std::fill_n(bf, num_sectors, 0);
 
 	initialized = true;
 	sealed = false;
@@ -86,6 +91,22 @@ double BloomFilter::Density() const {
 static double TargetFalsePositiveRate() {
 	const double load = static_cast<double>(N_BITS) / static_cast<double>(MIN_NUM_BITS_PER_KEY);
 	return std::pow(1.0 - std::exp(-load), static_cast<double>(N_BITS));
+}
+
+void BloomFilter::InitializeIntersection(ClientContext &context, const BloomFilter &left, const BloomFilter &right) {
+	D_ASSERT(left.initialized && right.initialized && this != &left && this != &right);
+	AllocateSectors(context, MaxValue(left.num_sectors, right.num_sectors));
+	idx_t bits_set = 0;
+	for (idx_t i = 0; i < num_sectors; ++i) {
+		bf[i] = left.bf[i & left.bitmask] & right.bf[i & right.bitmask];
+		bits_set += std::bitset<BITS_PER_SECTOR>(bf[i]).count();
+	}
+	// Folding here could admit keys rejected by the conjunction.
+	sealed = true;
+	float threshold;
+	idx_t vectors;
+	GetThresholdAndVectorsToCheck(SelectivityOptionalFilterType::BF, threshold, vectors);
+	useful = std::pow(double(bits_set) / double(num_sectors * BITS_PER_SECTOR), N_BITS) < threshold;
 }
 
 void BloomFilter::Seal(ClientContext &context) {
